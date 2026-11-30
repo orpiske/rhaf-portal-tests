@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       core_ref:
-        description: Portal Core commit with the forward create and replace API (issue 13)
+        description: Portal Core branch, tag, or commit with the forward create and replace API (issue 13)
         required: true
         type: string
 
@@ -15,12 +15,15 @@ jobs:
   full-integration-test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      CORE_REPOSITORY: rhaf-ai/rhaf-portal-core
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check out Portal Core
+        id: core-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: rhaf-ai/rhaf-portal-core
+          repository: ${{ env.CORE_REPOSITORY }}
           ref: ${{ inputs.core_ref }}
           path: .portal-core
           persist-credentials: false
@@ -39,10 +42,24 @@ jobs:
             -Dcore.binary="$GITHUB_WORKSPACE/.portal-core/target/debug/rhaf-portal-core"
       - name: Test summary
         if: always()
+        env:
+          CORE_REF: ${{ inputs.core_ref }}
+          CORE_CHECKOUT_OUTCOME: ${{ steps.core-checkout.outcome }}
         run: |
-          if test -d .portal-core/.git; then
-            printf 'Portal Core revision: `%s`\n\n' "$(git -C .portal-core rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          branch='—'
+          commit='—'
+          if [[ "$CORE_CHECKOUT_OUTCOME" == success ]]; then
+            branch=$(git -C .portal-core branch --show-current)
+            branch=${branch:-—}
+            commit=$(git -C .portal-core rev-parse HEAD)
           fi
+          {
+            printf '### Portal Core source\n\n'
+            printf '| Repository | Requested ref | Branch | Commit |\n'
+            printf '| --- | --- | --- | --- |\n'
+            printf '| `%s` | `%s` | `%s` | `%s` |\n\n' \
+              "$CORE_REPOSITORY" "${CORE_REF//|/\\|}" "${branch//|/\\|}" "$commit"
+          } >> "$GITHUB_STEP_SUMMARY"
           python3 .github/scripts/test-summary.py
       - name: Upload test reports
         if: always()

@@ -3,6 +3,11 @@ name: Full Integration Test
 on:
   workflow_dispatch:
     inputs:
+      core_repo:
+        description: Portal Core repository (owner/repo)
+        required: false
+        default: rhaf-ai/rhaf-portal-core
+        type: string
       core_ref:
         description: Portal Core branch, tag, or commit with the forward create and replace API (issue 13)
         required: true
@@ -16,9 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      CORE_REPOSITORY: rhaf-ai/rhaf-portal-core
+      CORE_REPOSITORY: ${{ inputs.core_repo || 'rhaf-ai/rhaf-portal-core' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check out Portal Core
         id: core-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

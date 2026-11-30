@@ -58,8 +58,11 @@ to `target/`. The SpotBugs exclusion filter is `spotbugs-exclude.xml`.
 
 Pull requests and pushes to `main` run the Java suite. Static analysis publishes
 reports and a separate workflow adds the results to pull requests. The manual
-`full-integration-test` workflow builds the Core commit supplied in its
-`core_ref` input and runs the Core integration profile.
+`full-integration-test` workflow builds Portal Core and runs the Core
+integration profile. Set `core_ref` to a branch, tag, or commit. The
+`core_repo` input defaults to `rhaf-ai/rhaf-portal-core`. To test a pull
+request from a public fork, set `core_repo` to the fork's `owner/repo`
+and `core_ref` to the pull request's source branch.
 
 The Saci container workflow builds on native AMD64 and ARM64 runners. Pull
 requests build and smoke-test the worker. Main builds publish architecture

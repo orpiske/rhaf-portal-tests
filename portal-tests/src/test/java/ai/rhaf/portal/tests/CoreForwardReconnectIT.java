@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -172,6 +173,7 @@ class CoreForwardReconnectIT {
     void staleReconnectFailurePreservesSameAddressRefreshAfterRestart() throws Exception {
         var reconnectStarted = new CountDownLatch(1);
         var releaseFailure = new CountDownLatch(1);
+        var failureResponseSent = new CompletableFuture<Void>();
         var attempts = new AtomicInteger();
         InetAddress loopback = InetAddress.getLoopbackAddress();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -199,12 +201,17 @@ class CoreForwardReconnectIT {
                             if (!releaseFailure.await(12, TimeUnit.SECONDS)) {
                                 throw new IOException("Timed out holding reconnect response");
                             }
+                            exchange.sendResponseHeaders(502, -1);
+                            failureResponseSent.complete(null);
                         } catch (InterruptedException failure) {
                             Thread.currentThread().interrupt();
-                            throw new IOException("Interrupted while holding reconnect response", failure);
+                            failureResponseSent.completeExceptionally(failure);
+                        } catch (IOException failure) {
+                            failureResponseSent.completeExceptionally(failure);
                         }
+                        return;
                     }
-                    if (attempt <= 3) {
+                    if (attempt <= 2) {
                         exchange.sendResponseHeaders(502, -1);
                         return;
                     }
@@ -289,6 +296,7 @@ class CoreForwardReconnectIT {
                         refreshed::toString);
 
                 releaseFailure.countDown();
+                failureResponseSent.get(5, TimeUnit.SECONDS);
                 barrier.nextAttempt(); // The delayed failure has passed through publication.
                 Assertions.assertEquals(
                         refreshed, harness.request("GET", forward, null).path("data"));

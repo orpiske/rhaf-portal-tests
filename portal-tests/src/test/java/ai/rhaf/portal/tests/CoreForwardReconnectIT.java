@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
@@ -14,7 +15,10 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -161,6 +165,145 @@ class CoreForwardReconnectIT {
             harness.configureCore(bindingConfig(address, "RHAF_ROTATED_TEST_CREDENTIAL"));
             harness.restartCore(environment);
             Assertions.assertEquals(rotatedCredential, target.nextAttempt().credential());
+        }
+    }
+
+    @Test
+    void staleReconnectFailurePreservesSameAddressRefreshAfterRestart() throws Exception {
+        var reconnectStarted = new CountDownLatch(1);
+        var releaseFailure = new CountDownLatch(1);
+        var attempts = new AtomicInteger();
+        InetAddress loopback = InetAddress.getLoopbackAddress();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+                var barrier = new FailingTarget(502, 401);
+                var harness = new CoreHarness("stale-reconnect-failure")) {
+            var target = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
+            target.setExecutor(executor);
+            target.createContext("/mcp", exchange -> {
+                try (exchange) {
+                    if (!"POST".equals(exchange.getRequestMethod())) {
+                        exchange.sendResponseHeaders(405, -1);
+                        return;
+                    }
+                    var request = CoreHarness.json(
+                            new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                    if (!request.has("id")) {
+                        exchange.sendResponseHeaders(202, -1);
+                        return;
+                    }
+                    String method = request.path("method").asText();
+                    int attempt = "initialize".equals(method) ? attempts.incrementAndGet() : Integer.MAX_VALUE;
+                    if (attempt == 3) {
+                        reconnectStarted.countDown();
+                        try {
+                            if (!releaseFailure.await(12, TimeUnit.SECONDS)) {
+                                throw new IOException("Timed out holding reconnect response");
+                            }
+                        } catch (InterruptedException failure) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException("Interrupted while holding reconnect response", failure);
+                        }
+                    }
+                    if (attempt <= 3) {
+                        exchange.sendResponseHeaders(502, -1);
+                        return;
+                    }
+                    String result =
+                            switch (method) {
+                                case "initialize" ->
+                                    """
+                                {"protocolVersion":"2025-03-26","capabilities":{"tools":{}},
+                                 "serverInfo":{"name":"reconnect-target","version":"1"}}
+                                """;
+                                case "tools/list" ->
+                                    """
+                                {"tools":[{"name":"refreshed_tool","inputSchema":{"type":"object"}}]}
+                                """;
+                                case "resources/list" -> "{\"resources\":[]}";
+                                case "resources/templates/list" -> "{\"resourceTemplates\":[]}";
+                                case "prompts/list" -> "{\"prompts\":[]}";
+                                default -> null;
+                            };
+                    if (result == null) {
+                        exchange.sendResponseHeaders(400, -1);
+                        return;
+                    }
+                    byte[] body =
+                            """
+                            {"jsonrpc":"2.0","id":%s,"result":%s}
+                            """
+                                    .formatted(request.get("id"), result)
+                                    .getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                }
+            });
+            target.start();
+            try {
+                var address = new URI(
+                        "http",
+                        null,
+                        loopback.getHostAddress(),
+                        target.getAddress().getPort(),
+                        "/mcp",
+                        null,
+                        null);
+                harness.startCore(reconnectEnvironment("1"));
+                URI collection = harness.management("/api/rhaf/v1/forwards");
+                URI forward = harness.management(FORWARD);
+                var request = registration(address);
+                var created = harness.request("POST", collection, request, 201).path("data");
+                Assertions.assertEquals(CoreHarness.json("false"), created.path("available"));
+                Assertions.assertEquals(
+                        "upstream discovery failed", created.path("message").asText());
+
+                Assertions.assertTrue(
+                        reconnectStarted.await(15, TimeUnit.SECONDS), "Core did not start the delayed reconnect");
+                // The first reconnect failure must have been published before the next retry.
+                Assertions.assertEquals(
+                        2,
+                        harness.coreLog()
+                                .lines()
+                                .filter(line -> line.contains("reconnect-probe")
+                                        && line.contains("published forward with status message"))
+                                .count());
+                // This forward can only be probed in a later reconnect pass.
+                harness.request(
+                        "POST",
+                        collection,
+                        registration(barrier.address())
+                                .put("name", "reconnect-barrier")
+                                .put("namespaceBase", "reconnect-barrier"),
+                        201);
+                barrier.nextAttempt(); // Initial discovery.
+
+                var refreshed = harness.request("PUT", forward, request).path("data");
+                Assertions.assertEquals(created.path("address"), refreshed.path("address"));
+                Assertions.assertEquals(created.path("conventionalNamespace"), refreshed.path("conventionalNamespace"));
+                Assertions.assertEquals(created.path("registrationId"), refreshed.path("registrationId"));
+                Assertions.assertEquals(CoreHarness.json("true"), refreshed.path("available"));
+                Assertions.assertTrue(
+                        refreshed.path("message").isMissingNode()
+                                || refreshed.path("message").isNull(),
+                        refreshed::toString);
+
+                releaseFailure.countDown();
+                barrier.nextAttempt(); // The delayed failure has passed through publication.
+                Assertions.assertEquals(
+                        refreshed, harness.request("GET", forward, null).path("data"));
+
+                harness.restartCore(reconnectEnvironment("0"));
+                Assertions.assertEquals(
+                        refreshed, harness.request("GET", forward, null).path("data"));
+                URI mcp = harness.mcp("/reconnect-all/mcp");
+                harness.initialize(mcp);
+                Assertions.assertEquals(Set.of("refreshed_tool"), harness.tools(mcp));
+                Assertions.assertEquals(4, attempts.get(), "Unexpected discovery during reload");
+            } finally {
+                releaseFailure.countDown();
+                target.stop(0);
+            }
         }
     }
 

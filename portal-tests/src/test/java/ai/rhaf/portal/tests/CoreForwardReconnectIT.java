@@ -301,13 +301,18 @@ class CoreForwardReconnectIT {
                 Assertions.assertEquals(
                         refreshed, harness.request("GET", forward, null).path("data"));
 
+                var rawForward = harness.request("GET", harness.management("/api/v1/forwards/reconnect-probe"), null)
+                        .path("data");
+                // Wanaku versions with static forwards rebuild discovered inventory at startup.
+                int expectedAttempts = rawForward.has("static") ? 5 : 4;
+                Assertions.assertEquals(4, attempts.get(), "Unexpected discovery before reload");
                 harness.restartCore(reconnectEnvironment("0"));
                 Assertions.assertEquals(
                         refreshed, harness.request("GET", forward, null).path("data"));
                 URI mcp = harness.mcp("/reconnect-all/mcp");
                 harness.initialize(mcp);
                 Assertions.assertEquals(Set.of("refreshed_tool"), harness.tools(mcp));
-                Assertions.assertEquals(4, attempts.get(), "Unexpected discovery during reload");
+                Assertions.assertEquals(expectedAttempts, attempts.get(), "Unexpected discovery count after reload");
             } finally {
                 releaseFailure.countDown();
                 target.stop(0);

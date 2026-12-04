@@ -5,6 +5,10 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
 import io.quarkiverse.mcp.server.FilterContext;
+import io.quarkiverse.mcp.server.Prompt;
+import io.quarkiverse.mcp.server.PromptMessage;
+import io.quarkiverse.mcp.server.Resource;
+import io.quarkiverse.mcp.server.TextResourceContents;
 import io.quarkiverse.mcp.server.ToolFilter;
 import io.quarkiverse.mcp.server.ToolManager;
 import io.quarkiverse.mcp.server.ToolManager.ToolInfo;
@@ -27,6 +31,16 @@ public class FixtureTools implements ToolFilter {
     void register(@Observes StartupEvent event) {
         registerTool("read_state", "Read synthetic state for an exact target", false);
         registerTool("set_state", "Set synthetic state for an exact target", true);
+    }
+
+    @Resource(name = "fixture_resource", uri = "fixture://state", mimeType = "text/plain")
+    TextResourceContents fixtureResource() {
+        return TextResourceContents.create("fixture://state", "Synthetic fixture resource");
+    }
+
+    @Prompt(name = "fixture_prompt")
+    PromptMessage fixturePrompt() {
+        return PromptMessage.withUserRole("Read the synthetic fixture state.");
     }
 
     private void registerTool(String name, String description, boolean write) {

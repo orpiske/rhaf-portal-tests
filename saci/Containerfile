@@ -1,6 +1,15 @@
 # Build from the repository root:
 # podman build -f saci/Containerfile -t localhost/rhaf-portal-saci-worker:latest .
 ARG SACI_IMAGE=quay.io/orpiske/saci-worker:latest
+FROM docker.io/library/golang:1.27.4 AS ols-builder
+ARG OC_OLS_VERSION=v0.0.0-20261203191050-875807a22b1e
+RUN CGO_ENABLED=0 GOBIN=/out go install github.com/openshift/lightspeed-operator/cmd/oc-ols@${OC_OLS_VERSION}
+ARG OC_VERSION=4.20.0
+RUN curl --fail --silent --show-error --location \
+    "https://mirror.openshift.com/pub/openshift-v4/$(go env GOARCH)/clients/ocp/${OC_VERSION}/openshift-client-linux.tar.gz" \
+    --output /tmp/openshift-client.tar.gz \
+    && tar -xzf /tmp/openshift-client.tar.gz -C /out oc
+
 FROM ${SACI_IMAGE}
 
 USER root
@@ -9,6 +18,7 @@ RUN dnf install --assumeyes --setopt=install_weak_deps=False java-devel maven \
 
 ENV MAVEN_OPTS="-Dmaven.repo.local=/workspace/.m2/repository"
 
+COPY --from=ols-builder /out/oc /out/oc-ols /usr/local/bin/
 COPY pom.xml spotbugs-exclude.xml /opt/rhaf-portal-tests/
 COPY .mvn/ /opt/rhaf-portal-tests/.mvn/
 COPY portal-tests/ /opt/rhaf-portal-tests/portal-tests/

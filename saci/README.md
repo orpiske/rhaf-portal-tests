@@ -1,8 +1,9 @@
 # Saci worker image
 
 This image extends `quay.io/orpiske/saci-worker:latest` with Java 21 or later,
-Maven, and the RHAF Portal tests and MCP fixture at `/opt/rhaf-portal-tests`. It keeps the
-Saci worker entry point and supports an arbitrary UID in group 0.
+Maven, the OpenShift CLI with the `oc ols` plugin, and the RHAF Portal tests
+and MCP fixture at `/opt/rhaf-portal-tests`. It keeps the Saci worker entry
+point and supports an arbitrary UID in group 0.
 
 Build from the repository root:
 
@@ -40,3 +41,23 @@ java -jar /opt/rhaf-portal-tests/fixtures/test-mcp-server/target/quarkus-app/qua
 See the [fixture guide](../fixtures/test-mcp-server/README.md) for configuration,
 authentication, state reset, and lifecycle ownership. Product tests and Saci
 plans can be added as RHAF Portal contracts become available.
+
+## OpenShift Lightspeed CLI
+
+If the Lightspeed service does not already have a route, create one from an
+administrator terminal with access to the test cluster.
+
+```sh
+oc create route reencrypt lightspeed-app-server \
+  --service=lightspeed-app-server --port=8443 -n openshift-lightspeed
+```
+
+In the worker, use a kubeconfig for the test cluster with permission to read
+the route and query Lightspeed. Set the endpoint for the active context, then
+send a test question.
+
+```sh
+ROUTE_HOST=$(oc get route lightspeed-app-server -n openshift-lightspeed -o jsonpath='{.spec.host}')
+oc ols config set-endpoint "https://${ROUTE_HOST}"
+oc ols ask "How many pods are in the openshift-lightspeed project?"
+```

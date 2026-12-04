@@ -59,6 +59,7 @@ jobs:
           docker run --rm --user 123456:0 --entrypoint bash "$LOCAL_IMAGE" -c '
             set -eu
             saci-worker --help
+            oc ols version
             java -version
             mvn --version
             mvn --batch-mode --no-transfer-progress -f /opt/rhaf-portal-tests/pom.xml clean verify'

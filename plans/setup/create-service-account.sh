@@ -64,6 +64,12 @@ rules:
     resources: ["ingresses"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
 
+  # Lightspeed route discovery
+  - apiGroups: ["route.openshift.io"]
+    resources: ["routes"]
+    resourceNames: ["lightspeed-app-server"]
+    verbs: ["get"]
+
   # Self subject access review (oc auth can-i)
   - apiGroups: ["authorization.k8s.io"]
     resources: ["selfsubjectaccessreviews"]

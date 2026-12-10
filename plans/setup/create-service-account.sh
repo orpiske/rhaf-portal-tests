@@ -87,7 +87,16 @@ else
   echo "PASS: clusterrolebinding rhaf-portal-test-runner created"
 fi
 
-# 5. Generate a token
+# 5. Grant Lightspeed query access when the operator is installed
+OLS_QUERY_ROLE=$(oc get clusterrole lightspeed-operator-query-access --ignore-not-found -o name)
+if [ -n "$OLS_QUERY_ROLE" ]; then
+  oc create clusterrolebinding rhaf-portal-test-lightspeed-query \
+    --clusterrole=lightspeed-operator-query-access \
+    --serviceaccount="${RHAF_PORTAL_SA_NAMESPACE}:rhaf-portal-test-runner" \
+    --dry-run=client -o yaml | oc apply -f -
+fi
+
+# 6. Generate a token
 echo ""
 echo "=== Service Account Token ==="
 TOKEN=$(oc create token rhaf-portal-test-runner -n "${RHAF_PORTAL_SA_NAMESPACE}" --duration="${TOKEN_DURATION}")

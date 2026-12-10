@@ -36,6 +36,9 @@ cluster.
 
 The role also grants read access to routes named `lightspeed-app-server`.
 Run the setup script again to add this permission to an existing role.
+If the Lightspeed operator is installed, the script also binds its
+`lightspeed-operator-query-access` ClusterRole to the service account. Run the
+script again if you install Lightspeed after you create the service account.
 
 ## Issue a new token
 

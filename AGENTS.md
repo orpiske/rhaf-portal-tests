@@ -27,6 +27,7 @@ rhaf-portal-tests/
   portal-tests/           # Portal JUnit and Core integration tests
   fixtures/test-mcp-server/ # Controlled Quarkus HTTP MCP target and tests
   spotbugs-exclude.xml    # SpotBugs exclusion filter
+  plans/                  # End-to-end test plans written using Saci
   saci/                   # Saci worker image
   .github/workflows/      # Builds, analysis, and container publishing
 ```
@@ -50,6 +51,7 @@ Prioritize clarity, stability, and ease of maintenance:
 - Do not introduce new dependencies without justification.
 - Do not catch and swallow exceptions in test setup/teardown. Let failures propagate so they surface clearly.
 - Missing required infrastructure must remain visible as missing evidence; skipped tests do not establish success.
+- End-to-end test plans must be written using Saci in Markdown format according to [Saci specification](https://raw.githubusercontent.com/orpiske/midnight-saci/refs/heads/main/docs/write-plans/write-a-test-plan.md) 
 
 ## Verifying Changes on CI
 

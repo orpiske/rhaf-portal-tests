@@ -71,6 +71,9 @@ organization variables `CONTAINER_REGISTRY` and `CONTAINER_GROUP` and the
 repository secrets `QUAY_USERNAME` and `QUAY_PASSWORD`.
 
 See [Saci worker instructions](saci/README.md) for local builds and execution.
+Use the [operator lifecycle plan](plans/rhaf-operator-lifecycle.md) to check
+singleton installation, Core rollout, invalid configuration, and registration
+ownership on a dedicated OpenShift cluster.
 Dependabot checks Maven dependencies, GitHub Actions, and the worker base image
 weekly.
 

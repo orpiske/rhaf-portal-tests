@@ -7,14 +7,16 @@ Check that OpenShift Lightspeed can query a RHAF MCP server.
 ## Prerequisites
 
 - The Saci worker has `oc` and the `oc ols` plugin.
-- Set `OPENSHIFT_API_URL` to the cluster API URL and `OPENSHIFT_OLS_ENDPOINT`
-  to the HTTPS URL of the Lightspeed route in the Saci environment. Pass
+- Set `OPENSHIFT_API_URL` to the cluster API URL in the Saci environment. Pass
   `OPENSHIFT_SA_TOKEN` as a Saci environment secret. See the
   [service account setup guide](setup/service-account-setup.md).
 - If the service account uses a custom project, set
   `RHAF_PORTAL_SA_NAMESPACE` to that project in the Saci environment.
 - OpenShift Lightspeed has access to a RHAF MCP server that exposes
   `echoAuthHeader`.
+- The service account can read the `lightspeed-app-server` route in
+  `openshift-lightspeed`. For a different route, set `OPENSHIFT_OLS_ENDPOINT`
+  to its HTTPS URL in the Saci environment.
 
 ## Phase 1: Preparation
 
@@ -29,7 +31,14 @@ Follow [common/openshift-login.md](common/openshift-login.md).
 ### Step 1.2: Set the Lightspeed endpoint
 
 ```bash run
-oc ols config set-endpoint "${OPENSHIFT_OLS_ENDPOINT:?Set OPENSHIFT_OLS_ENDPOINT}"
+if [ -n "${OPENSHIFT_OLS_ENDPOINT:-}" ]; then
+  oc ols config set-endpoint "$OPENSHIFT_OLS_ENDPOINT"
+elif ols_host=$(oc get route lightspeed-app-server -n openshift-lightspeed -o jsonpath='{.spec.host}') && [ -n "$ols_host" ]; then
+  oc ols config set-endpoint "https://$ols_host"
+else
+  printf '%s\n' 'Cannot read the Lightspeed route host. Check route access or set OPENSHIFT_OLS_ENDPOINT.' >&2
+  false
+fi
 ```
 
 **Expected result:**

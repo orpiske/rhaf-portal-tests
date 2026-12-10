@@ -34,6 +34,9 @@ used to deploy test workloads. It also grants access to manage RBAC and
 custom resource definitions for Helm deployments. Use this role on a test
 cluster.
 
+The role also grants read access to routes named `lightspeed-app-server`.
+Run the setup script again to add this permission to an existing role.
+
 ## Issue a new token
 
 Run this command as a cluster administrator. The requested lifetime is 8760

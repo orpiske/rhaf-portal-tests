@@ -7,6 +7,7 @@ echo "=== RHAF Portal Test Service Account Teardown ==="
 echo "Service account namespace: ${RHAF_PORTAL_SA_NAMESPACE}"
 
 oc delete clusterrolebinding rhaf-portal-test-runner --ignore-not-found=true
+oc delete clusterrolebinding rhaf-portal-test-lightspeed-query --ignore-not-found=true
 echo "PASS: clusterrolebinding deleted"
 
 oc delete clusterrole rhaf-portal-test-runner --ignore-not-found=true

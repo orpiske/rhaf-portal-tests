@@ -19,6 +19,7 @@ class CoreForwardLifecycleIT {
 
     private static final String COLLECTION = "/api/rhaf/v1/forwards";
     private static final String ITEM = COLLECTION + "/managed-fixture";
+    private static final String ITEM_TEMPLATE = COLLECTION + "/{name}";
 
     @Test
     void failedReplacementPreservesRoutingAndSuccessfulReplacementSurvivesRestart() throws Exception {
@@ -33,10 +34,10 @@ class CoreForwardLifecycleIT {
                          {"enabledTools":["read_state"],"latencyMillis":0,"failureMode":"none"}
                          """));
             harness.startCore();
+            var contract = new CoreRouteContract(harness);
 
             ObjectNode original = forward(originalFixture.resolve("/mcp"), "initial");
-            JsonNode created = harness.request("POST", harness.management(COLLECTION), original, 201)
-                    .path("data");
+            JsonNode created = contract.request("POST", COLLECTION, original, 201);
             assertPersisted(harness, original);
             assertRegistration(created, original, true);
             URI mcp = harness.mcp("/managed-all/mcp");
@@ -46,27 +47,24 @@ class CoreForwardLifecycleIT {
 
             ObjectNode replacement = forward(replacementFixture.resolve("/mcp"), "replacement");
             replacement.put("namespaceBase", "different");
-            harness.request("POST", harness.management(COLLECTION), replacement, 409);
-            harness.request("PUT", harness.management(ITEM), replacement, 409);
+            contract.request("POST", COLLECTION, replacement, 409);
+            contract.request("PUT", ITEM, ITEM_TEMPLATE, replacement, 409);
 
             ObjectNode unavailable = forward(originalFixture.resolve("/missing"), "failed");
-            JsonNode failure = harness.request("PUT", harness.management(ITEM), unavailable, 502);
-            assertTrue(failure.path("data").isNull(), failure::toString);
-            assertTrue(failure.path("error").isTextual(), failure::toString);
+            contract.request("PUT", ITEM, ITEM_TEMPLATE, unavailable, 502);
             assertPersisted(harness, original);
-            assertLifecycleReads(harness, created);
+            assertLifecycleReads(contract, created);
             assertEquals(originalTools, harness.tools(mcp));
 
-            JsonNode replaced = harness.request(
-                            "PUT", harness.management(ITEM), replacement.put("namespaceBase", "managed"))
-                    .path("data");
+            JsonNode replaced =
+                    contract.request("PUT", ITEM, ITEM_TEMPLATE, replacement.put("namespaceBase", "managed"), 200);
             assertPersisted(harness, replacement);
             assertRegistration(replaced, replacement, true);
             assertEquals(created.path("registrationId"), replaced.path("registrationId"));
             assertEquals(Set.of("read_state"), harness.tools(mcp));
 
             harness.restartCore();
-            assertLifecycleReads(harness, replaced);
+            assertLifecycleReads(contract, replaced);
             harness.initialize(mcp);
             assertEquals(Set.of("read_state"), harness.tools(mcp));
             JsonNode result = harness.call(mcp, "read_state", json("{\"target\":\"sample\"}"));
@@ -88,21 +86,19 @@ class CoreForwardLifecycleIT {
     void unavailableCreateRetainsRegistrationAndRejectsClientRuntimeState() throws Exception {
         try (var harness = new CoreHarness("forward-unavailable")) {
             harness.startCore();
+            var contract = new CoreRouteContract(harness);
             ObjectNode request = forward(harness.management("/missing"), "unavailable");
-            harness.request(
-                    "POST", harness.management(COLLECTION), request.deepCopy().put("available", true), 400);
-            assertEquals(
-                    json("[]"),
-                    harness.request("GET", harness.management(COLLECTION), null).path("data"));
+            contract.request("POST", COLLECTION, request.deepCopy().put("available", true), 400);
+            contract.request("POST", COLLECTION, request.deepCopy().put("registrationId", "client-id"), 400);
+            assertEquals(json("[]"), contract.request("GET", COLLECTION, null, 200));
 
-            JsonNode created = harness.request("POST", harness.management(COLLECTION), request, 201)
-                    .path("data");
+            JsonNode created = contract.request("POST", COLLECTION, request, 201);
             assertPersisted(harness, request);
             assertRegistration(created, request, false);
-            assertLifecycleReads(harness, created);
+            assertLifecycleReads(contract, created);
 
             harness.restartCore();
-            assertLifecycleReads(harness, created);
+            assertLifecycleReads(contract, created);
         }
     }
 
@@ -145,11 +141,8 @@ class CoreForwardLifecycleIT {
         assertTrue(namespaceNames.containsAll(Set.of("managed-all", "managed-progressive")), namespaceNames::toString);
     }
 
-    private static void assertLifecycleReads(CoreHarness harness, JsonNode expected) throws Exception {
-        assertEquals(
-                expected, harness.request("GET", harness.management(ITEM), null).path("data"));
-        assertEquals(
-                json("[" + expected + "]"),
-                harness.request("GET", harness.management(COLLECTION), null).path("data"));
+    private static void assertLifecycleReads(CoreRouteContract contract, JsonNode expected) throws Exception {
+        assertEquals(expected, contract.request("GET", ITEM, ITEM_TEMPLATE, null, 200));
+        assertEquals(json("[" + expected + "]"), contract.request("GET", COLLECTION, null, 200));
     }
 }

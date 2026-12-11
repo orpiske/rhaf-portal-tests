@@ -19,16 +19,22 @@ without a Saci backend or model provider.
 
 ## Core integration tests
 
-Build Portal Core from a revision that implements forward creation and
-replacement (Core issues #11, #12, and #13). Run the integration profile from
-the root of this repository:
+Build Portal Core from a revision that implements the forward lifecycle and
+product catalog APIs (Core issues #13, #15, and #16). In the Core checkout, run
+`cargo openapi --check crates/rhaf-api/openapi.json` to check the schema against
+the generator. Run the integration profile from the root of this repository:
 
 ```bash
-mvn verify -Pcore-integration -Dcore.binary=/absolute/path/to/rhaf-portal-core
+mvn verify -Pcore-integration \
+  -Dcore.binary=/absolute/path/to/rhaf-portal-core \
+  -Dcore.openapi=/absolute/path/to/core/crates/rhaf-api/openapi.json
 ```
 
-The profile runs the `*IT.java` tests and requires an executable Core binary.
-Each scenario starts Core and the fixture on loopback with fresh data. Maven
+The profile runs the `*IT.java` tests and requires an executable Core binary
+and its matching OpenAPI document. Maven generates and compiles a Java client
+from that document. The integration tests compare the document with the schema
+served by Core and use the generated client against the same Core revision.
+Each scenario starts Core on loopback with fresh data. Maven
 writes test results to `portal-tests/target/failsafe-reports/` and retains
 process logs and fixture observations in `portal-tests/target/core-integration/`.
 

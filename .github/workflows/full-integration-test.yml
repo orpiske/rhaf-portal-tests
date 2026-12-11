@@ -9,7 +9,7 @@ on:
         default: rhaf-ai/rhaf-portal-core
         type: string
       core_ref:
-        description: Portal Core branch, tag, or commit with the forward create and replace API (issue 13)
+        description: Portal Core branch, tag, or commit with the lifecycle and catalog APIs
         required: true
         type: string
 
@@ -36,7 +36,9 @@ jobs:
           persist-credentials: false
       - name: Build Portal Core
         working-directory: .portal-core
-        run: cargo build --locked -p rhaf-portal-core
+        run: |
+          cargo build --locked -p rhaf-portal-core
+          cargo openapi --check crates/rhaf-api/openapi.json
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -46,7 +48,8 @@ jobs:
       - name: Run Core integration tests
         run: |
           mvn -B --no-transfer-progress verify --fail-at-end -Pcore-integration \
-            -Dcore.binary="$GITHUB_WORKSPACE/.portal-core/target/debug/rhaf-portal-core"
+            -Dcore.binary="$GITHUB_WORKSPACE/.portal-core/target/debug/rhaf-portal-core" \
+            -Dcore.openapi="$GITHUB_WORKSPACE/.portal-core/crates/rhaf-api/openapi.json"
       - name: Test summary
         if: always()
         env:

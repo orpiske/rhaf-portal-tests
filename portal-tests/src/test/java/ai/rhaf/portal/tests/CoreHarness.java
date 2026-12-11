@@ -45,6 +45,7 @@ final class CoreHarness implements AutoCloseable {
     private final Path binary;
     private final Path evidence;
     private final Path config;
+    private final Path rhafConfig;
     private final HttpClient client;
     private final List<RunningProcess> fixtures = new ArrayList<>();
     private final AtomicInteger requestIds = new AtomicInteger();
@@ -67,6 +68,7 @@ final class CoreHarness implements AutoCloseable {
         Files.createDirectories(evidenceBase);
         evidence = Files.createTempDirectory(evidenceBase, scenario + "-");
         config = Files.writeString(evidence.resolve("wanaku.yaml"), "{}\n");
+        rhafConfig = Files.writeString(evidence.resolve("rhaf.yaml"), "{}\n");
         client = HttpClient.newBuilder()
                 .proxy(ProxySelector.of(null))
                 .connectTimeout(PROBE_TIMEOUT)
@@ -120,6 +122,8 @@ final class CoreHarness implements AutoCloseable {
                 evidence.resolve("data").toString(),
                 "--wanaku-config",
                 config.toString(),
+                "--rhaf-config",
+                rhafConfig.toString(),
                 "--shutdown-timeout-secs",
                 "1");
         core = launch(command, "core-" + ++coreStarts + ".log", false, environment);
@@ -134,14 +138,30 @@ final class CoreHarness implements AutoCloseable {
         return Files.readString(core.log);
     }
 
+    void configureCatalog(String yaml) throws IOException {
+        Files.writeString(rhafConfig, "catalog: {path: products.yaml}\n");
+        Files.writeString(evidence.resolve("products.yaml"), yaml);
+    }
+
+    void seedStoppedRegistry(JsonNode snapshot) throws IOException {
+        if (core != null) {
+            throw new IllegalStateException("Stop Core before seeding the registry");
+        }
+        Files.writeString(evidence.resolve("data/registry.json"), snapshot.toString());
+    }
+
     void restartCore() throws IOException, InterruptedException {
         restartCore(Map.of());
     }
 
     void restartCore(Map<String, String> environment) throws IOException, InterruptedException {
+        stopCore();
+        startCore(environment);
+    }
+
+    void stopCore() throws IOException, InterruptedException {
         core.stop();
         core = null;
-        startCore(environment);
     }
 
     URI management(String path) {

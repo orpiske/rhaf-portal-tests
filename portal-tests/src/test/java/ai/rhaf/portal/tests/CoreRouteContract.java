@@ -40,11 +40,20 @@ final class CoreRouteContract {
     }
 
     JsonNode request(String method, String path, String template, JsonNode body, int status) throws Exception {
+        return request(method, path, template, body, status, true);
+    }
+
+    void rejectInvalidBody(String method, String path, String template, JsonNode body) throws Exception {
+        request(method, path, template, body, 400, false);
+    }
+
+    private JsonNode request(String method, String path, String template, JsonNode body, int status, boolean validBody)
+            throws Exception {
         JsonNode operation = operation(document, method, template);
         if (body != null) {
             String context = method + " " + template + " request";
             var errors = validationErrors(document, operation.path("requestBody"), body, context);
-            assertEquals(status != 400, errors.isEmpty(), () -> context + ": " + errors + " in " + body);
+            assertEquals(validBody, errors.isEmpty(), () -> context + ": " + errors + " in " + body);
         }
         JsonNode response = harness.request(method, harness.management(path), body, status);
         validate(

@@ -1,5 +1,11 @@
 package ai.rhaf.portal.tests;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -24,6 +30,10 @@ class CoreForwardDeletionIT {
     @Test
     void retainsReservationDuringCleanupAndAssignsNewIdentityAfterDurableDeletion() throws Exception {
         try (var harness = new CoreHarness("deletion-contract")) {
+            Path failureSwitch = harness.evidencePath("fail-final-save");
+            Map<String, String> persistenceFault = Map.of(
+                    "LD_PRELOAD", compilePersistenceFault(harness).toString(),
+                    "RHAF_TEST_FAIL_FINAL_SAVE", failureSwitch.toString());
             var address = harness.startFixture().resolve("/mcp");
             harness.startCore();
             var contract = new CoreRouteContract(harness);
@@ -60,21 +70,17 @@ class CoreForwardDeletionIT {
                             .path("state")
                             .asText());
 
-            harness.restartCore();
+            harness.restartCore(persistenceFault);
             assertPendingReads(contract, request, identity);
             harness.request("DELETE", harness.management("/api/v1/tools/cleanup-blocker?namespace=cleanup-all"), null);
+
+            assertFinalWriteFailure(harness, contract, failureSwitch, request, identity);
 
             JsonNode deleted = contract.request("DELETE", ITEM, ITEM_TEMPLATE, null, 200);
             assertEquals("deleted", deleted.path("state").asText());
             assertEquals(identity, deleted.path("registrationId"));
             assertTrue(deleted.path("available").isNull());
-            JsonNode persisted = harness.registrySnapshot();
-            assertEquals(json("[]"), persisted.path("forwards"));
-            assertTrue(persisted.path("namespaces").isArray(), persisted::toString);
-            for (JsonNode namespace : persisted.path("namespaces")) {
-                String name = namespace.path("name").asText();
-                assertFalse("cleanup-all".equals(name) || "cleanup-progressive".equals(name), namespace::toString);
-            }
+            assertCleanupRemoved(harness.registrySnapshot());
 
             contract.request("GET", ITEM, ITEM_TEMPLATE, null, 404);
             contract.request("DELETE", ITEM, ITEM_TEMPLATE, null, 404);
@@ -97,6 +103,87 @@ class CoreForwardDeletionIT {
             JsonNode newIdentity = recreated.path("registrationId");
             assertTrue(newIdentity.isTextual() && !newIdentity.asText().isBlank());
             assertFalse(identity.equals(newIdentity), "Recreation must assign a new registration ID");
+        }
+    }
+
+    private static void assertFinalWriteFailure(
+            CoreHarness harness, CoreRouteContract contract, Path failureSwitch, ObjectNode request, JsonNode identity)
+            throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Files.createFile(failureSwitch);
+            var deletion = executor.submit(() -> contract.request("DELETE", ITEM, ITEM_TEMPLATE, null, 500));
+            try {
+                long deadline = System.nanoTime() + Duration.ofSeconds(8).toNanos();
+                while (Files.size(failureSwitch) == 0 && !deletion.isDone() && System.nanoTime() < deadline) {
+                    Thread.sleep(10);
+                }
+                assertTrue(Files.size(failureSwitch) > 0, "Core did not attempt the final registry write");
+                assertFalse(deletion.isDone(), "Core responded before the final registry write finished");
+                assertCleanupRemoved(json(Files.readString(harness.evidencePath("data/registry.json.tmp"))));
+                JsonNode persisted = harness.registrySnapshot();
+                assertTrue(
+                        persisted
+                                .path("namespaces")
+                                .valueStream()
+                                .anyMatch(namespace -> "cleanup-all"
+                                                .equals(namespace.path("name").asText())
+                                        && "deleting"
+                                                .equals(namespace
+                                                        .at("/labels/rhaf.lifecycle~1state")
+                                                        .asText())),
+                        persisted::toString);
+                assertPendingReads(contract, request, identity);
+                assertEquals(
+                        "deleting",
+                        contract.request("DELETE", ITEM, ITEM_TEMPLATE, null, 202)
+                                .path("state")
+                                .asText());
+                harness.request(
+                        "POST",
+                        harness.management("/api/v1/namespaces"),
+                        json("""
+                        {"name":"cleanup-all"}
+                        """),
+                        409);
+            } finally {
+                Files.delete(failureSwitch);
+            }
+            deletion.get(15, TimeUnit.SECONDS);
+        }
+        assertPendingReads(contract, request, identity);
+    }
+
+    private static Path compilePersistenceFault(CoreHarness harness) throws Exception {
+        Path library = harness.evidencePath("fail-final-registry-save.so");
+        Process compiler = new ProcessBuilder(
+                        "cc",
+                        "-shared",
+                        "-fPIC",
+                        "-Wall",
+                        "-Wextra",
+                        "-Werror",
+                        "src/test/c/fail-final-registry-save.c",
+                        "-o",
+                        library.toString(),
+                        "-ldl")
+                .inheritIO()
+                .start();
+        try {
+            assertEquals(0, compiler.waitFor(), "Could not compile the registry persistence fault");
+        } finally {
+            if (compiler.isAlive()) {
+                compiler.destroyForcibly();
+            }
+        }
+        return library;
+    }
+
+    private static void assertCleanupRemoved(JsonNode snapshot) throws Exception {
+        assertEquals(json("[]"), snapshot.path("forwards"));
+        assertTrue(snapshot.path("namespaces").isArray(), snapshot::toString);
+        for (JsonNode namespace : snapshot.path("namespaces")) {
+            String name = namespace.path("name").asText();
+            assertFalse("cleanup-all".equals(name) || "cleanup-progressive".equals(name), namespace::toString);
         }
     }
 

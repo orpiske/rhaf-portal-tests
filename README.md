@@ -30,8 +30,10 @@ mvn verify -Pcore-integration \
   -Dcore.openapi=/absolute/path/to/core/crates/rhaf-api/openapi.json
 ```
 
-The profile runs the `*IT.java` tests and requires an executable Core binary
-and its matching OpenAPI document. Maven generates and compiles a Java client
+Run the profile on Linux with a C compiler available as `cc`. The deletion
+test compiles a shared library to inject a registry write failure into Core.
+The profile requires a dynamically linked Core executable and its matching OpenAPI
+document. Maven generates and compiles a Java client
 from that document. The integration tests compare the document with the schema
 served by Core and use the generated client against the same Core revision.
 Each scenario starts Core on loopback with fresh data. Maven

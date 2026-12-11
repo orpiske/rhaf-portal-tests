@@ -50,14 +50,20 @@ class CoreForwardLifecycleIT {
             contract.request("POST", COLLECTION, replacement, 409);
             contract.request("PUT", ITEM, ITEM_TEMPLATE, replacement, 409);
 
+            replacement.put("namespaceBase", "managed");
+            contract.rejectInvalidBody(
+                    "PUT", ITEM, ITEM_TEMPLATE, replacement.deepCopy().put("registrationId", "client-id"));
+            contract.request("PUT", ITEM, ITEM_TEMPLATE, replacement.deepCopy().put("name", "other-forward"), 400);
+            assertLifecycleReads(contract, created);
+            assertPersisted(harness, original);
+
             ObjectNode unavailable = forward(originalFixture.resolve("/missing"), "failed");
             contract.request("PUT", ITEM, ITEM_TEMPLATE, unavailable, 502);
             assertPersisted(harness, original);
             assertLifecycleReads(contract, created);
             assertEquals(originalTools, harness.tools(mcp));
 
-            JsonNode replaced =
-                    contract.request("PUT", ITEM, ITEM_TEMPLATE, replacement.put("namespaceBase", "managed"), 200);
+            JsonNode replaced = contract.request("PUT", ITEM, ITEM_TEMPLATE, replacement, 200);
             assertPersisted(harness, replacement);
             assertRegistration(replaced, replacement, true);
             assertEquals(created.path("registrationId"), replaced.path("registrationId"));
@@ -88,8 +94,10 @@ class CoreForwardLifecycleIT {
             harness.startCore();
             var contract = new CoreRouteContract(harness);
             ObjectNode request = forward(harness.management("/missing"), "unavailable");
-            contract.request("POST", COLLECTION, request.deepCopy().put("available", true), 400);
-            contract.request("POST", COLLECTION, request.deepCopy().put("registrationId", "client-id"), 400);
+            contract.rejectInvalidBody(
+                    "POST", COLLECTION, COLLECTION, request.deepCopy().put("available", true));
+            contract.rejectInvalidBody(
+                    "POST", COLLECTION, COLLECTION, request.deepCopy().put("registrationId", "client-id"));
             assertEquals(json("[]"), contract.request("GET", COLLECTION, null, 200));
 
             JsonNode created = contract.request("POST", COLLECTION, request, 201);

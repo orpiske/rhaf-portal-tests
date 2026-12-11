@@ -1,0 +1,87 @@
+name: Camel Jolokia fixture
+
+on:
+  pull_request:
+    paths:
+      - fixtures/camel-jolokia/**
+      - .github/workflows/camel-jolokia.yml
+      - build-manifests.sh
+  push:
+    branches: [main]
+    paths:
+      - fixtures/camel-jolokia/**
+      - .github/workflows/camel-jolokia.yml
+      - build-manifests.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: camel-jolokia-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: quay.io/${{ vars.CONTAINER_GROUP }}/camel-jolokia
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the Helm chart
+        run: helm lint fixtures/camel-jolokia/chart
+      - name: Build the fixture
+        working-directory: fixtures/camel-jolokia
+        run: docker build -f Containerfile -t camel-jolokia:test .
+      - name: Test the running route through MCP
+        working-directory: fixtures/camel-jolokia
+        run: |
+          docker run -d --name fixture --user 123456:0 \
+            -p 127.0.0.1:8779:8779 \
+            -e CAMEL_MAIN_NAME=SmokeCamel -e GREETING="Fixture is ready" -e TIMER_PERIOD=250 \
+            camel-jolokia:test
+          trap 'docker logs fixture; docker rm -f fixture' EXIT
+          timeout 90 bash -c '
+            until docker logs fixture 2>&1 | grep -Fq "Body: Fixture is ready]" &&
+                  nc -z 127.0.0.1 8779; do
+              sleep 1
+            done'
+          # The Jolokia MCP JVM agent intentionally serves only MCP.
+          # scripts/test-jolokia.sh | grep -F 'context=SmokeCamel,'
+          scripts/test-mcp.sh | grep -F 'context=SmokeCamel,'
+      - name: Log in to Quay
+        if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Push the tested image
+        if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
+        run: |
+          tag="$IMAGE:sha-${{ github.sha }}-${{ matrix.arch }}"
+          docker tag camel-jolokia:test "$tag"
+          docker push "$tag"
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Publish latest and commit tags
+        run: bash build-manifests.sh "$IMAGE" "sha-${{ github.sha }}"

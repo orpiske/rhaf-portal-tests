@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: camel-jolokia
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: camel-jolokia
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: camel-jolokia
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: CAMEL_MAIN_NAME
+              value: {{ .Values.camel.name | quote }}
+            - name: GREETING
+              value: {{ .Values.camel.greeting | quote }}
+            - name: TIMER_PERIOD
+              value: {{ .Values.camel.timerPeriod | quote }}
+          ports:
+            - name: mcp
+              containerPort: 8779
+            - name: mgmt
+              containerPort: 9991
+          startupProbe:
+            httpGet:
+              path: /observe/health
+              port: 9991
+            initialDelaySeconds: 1
+            periodSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /observe/health
+              port: 9991

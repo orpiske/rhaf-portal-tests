@@ -1,0 +1,15 @@
+image: quay.io/rhaf-ai/camel-jolokia:latest
+imagePullPolicy: Always
+
+camel:
+  name: CamelJolokia
+  greeting: Hello World
+  timerPeriod: 10s
+
+ingress:
+  enabled: true
+  host: camel-jolokia.test
+  # Leave empty to use the ingress controller's default certificate.
+  tlsSecretName: ""
+  className: ""
+  annotations: {}

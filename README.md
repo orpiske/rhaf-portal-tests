@@ -41,6 +41,122 @@ operator, and client tests. Build and test it with the root `mvn verify` command
 The fixture guide includes local startup, container startup, reset, and test
 lifecycle examples.
 
+## Camel route with Jolokia and MCP
+
+The `camel-jolokia` fixture runs a Camel Main route that logs a greeting
+on a timer. An embedded Jolokia servlet exposes the route MBeans at
+`http://localhost:8778/jolokia/`. The upstream Jolokia MCP JVM agent
+serves the same MBeans through MCP at `http://localhost:8779/mcp`.
+
+| Camel property | Container environment variable | Helm value | Default |
+| --- | --- | --- | --- |
+| `camel.main.name` | `CAMEL_MAIN_NAME` | `camel.name` | `CamelJolokia` |
+| `greeting` | `GREETING` | `camel.greeting` | `Hello World` |
+| `timer.period` | `TIMER_PERIOD` | `camel.timerPeriod` | `2000` ms |
+
+To start the fixture directly, run these commands from `fixtures/camel-jolokia`
+with JDK 21 and Maven.
+
+```sh
+mvn clean package
+java --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -Djava.util.logging.manager=org.jboss.logmanager.LogManager \
+  -Dquarkus.http.host=127.0.0.1 -Dquarkus.log.file.enable=false \
+  -javaagent:target/agents/jolokia-mcp-agent-jvm.jar \
+  -cp 'target/camel-jolokia.jar:target/lib/*' ai.rhaf.portal.fixtures.jolokia.FixtureMain
+```
+
+Check a direct JVM launch from a second terminal in the fixture directory.
+
+```sh
+scripts/test-jolokia.sh
+scripts/test-mcp.sh
+```
+
+To run it in a container, build the image from the repository root.
+
+```sh
+podman build -t localhost/camel-jolokia -f fixtures/camel-jolokia/Containerfile fixtures/camel-jolokia
+podman run --rm --name camel-jolokia -p 127.0.0.1:8778:8778 -p 127.0.0.1:8779:8779 \
+  -e GREETING="Hello from Camel" -e TIMER_PERIOD=1000 localhost/camel-jolokia
+```
+
+Once the container logs the greeting, run the checks from the repository root
+in another terminal. They require Bash, curl, and jq.
+
+```sh
+fixtures/camel-jolokia/scripts/test-jolokia.sh
+fixtures/camel-jolokia/scripts/test-mcp.sh
+```
+
+### Build and deploy the image to Minikube or OpenShift
+
+Run the Make targets from the repository root. The fixture's Bash scripts
+handle image transfer and Helm deployment.
+
+#### Minikube
+
+Start Minikube and enable its Ingress addon, then build, load, and deploy
+the image.
+
+```sh
+make -C fixtures/camel-jolokia dev-minikube
+```
+
+Set `MINIKUBE_PROFILE` to use a different profile or `INGRESS_HOST` to set
+your own hostname. The deployment uses the ingress controller's default
+TLS certificate.
+
+#### OpenShift
+
+Log in with `oc login` as a user with an access token and select a project
+where you can push images. Then build, push, and deploy the image.
+
+```sh
+make -C fixtures/camel-jolokia dev-openshift-local
+```
+
+The script discovers the integrated registry's existing external host and
+configures Helm to pull from its internal service. Set `OPENSHIFT_REGISTRY`
+to override the discovered host. TLS verification is enabled for the push
+except on the OpenShift Local registry under `*.apps-crc.testing`. Set
+`OPENSHIFT_TLS_VERIFY=true` to verify its certificate when trusted locally.
+The deployment uses the default OpenShift ingress router and certificate.
+
+For image-only workflows, use `image-minikube` or `image-openshift`. For an
+existing image, use `deploy-minikube` or `deploy-openshift`. Set a new tag
+in `LOCAL_IMAGE` (Minikube) or `OPENSHIFT_IMAGE_TAG` (OpenShift) to roll out
+a new build. Both deploy targets print the MCP endpoint.
+
+### Access the endpoints on Kubernetes
+
+Point a test hostname at your ingress controller. To use a custom certificate,
+set `ingress.tlsSecretName` to a TLS Secret for that host in the release
+namespace. Use a private ingress or configure access controls on the controller.
+The management endpoint allows clients to inspect and change JVM state. If the
+certificate uses a private CA, set `CURL_CA_BUNDLE` to the CA certificate file.
+
+```sh
+helm upgrade --install camel-jolokia fixtures/camel-jolokia/chart --wait \
+  --set ingress.host=camel.example.test --set ingress.tlsSecretName=camel-tls
+fixtures/camel-jolokia/scripts/test-jolokia.sh https://camel.example.test/jolokia
+fixtures/camel-jolokia/scripts/test-mcp.sh https://camel.example.test/mcp
+```
+
+For a cluster-only installation, disable the Ingress and forward both
+Service ports. Run the same checks with their default local URLs.
+
+```sh
+helm upgrade --install camel-jolokia fixtures/camel-jolokia/chart --wait --set ingress.enabled=false
+kubectl port-forward svc/camel-jolokia 8778:8778 8779:8779
+```
+
+On changes to the fixture, the GitHub Actions workflow builds and tests the
+image on AMD64 and ARM64. On `main`, it publishes `latest` and `sha-<commit>`
+to `quay.io/${CONTAINER_GROUP}/camel-jolokia` with the `QUAY_USERNAME` and
+`QUAY_PASSWORD` secrets. To install a specific build, set the Helm `image`
+value to the full image name and tag.
+
 ## Code quality
 
 The build uses Spotless with Palantir Java Format, forbids wildcard imports, and

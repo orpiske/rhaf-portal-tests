@@ -151,11 +151,26 @@ helm upgrade --install camel-jolokia fixtures/fixture-camel-jolokia/chart --wait
 kubectl port-forward svc/camel-jolokia 8778:8778 8779:8779
 ```
 
-On changes to the fixture, the GitHub Actions workflow builds and tests the
-image on AMD64 and ARM64. On `main`, it publishes `latest` and `sha-<commit>`
-to `quay.io/${CONTAINER_GROUP}/camel-jolokia` with the `QUAY_USERNAME` and
-`QUAY_PASSWORD` secrets. To install a specific build, set the Helm `image`
-value to the full image name and tag.
+To install a specific Camel Jolokia build, set the Helm `image` value to the
+full image name and tag.
+
+## Fixture container images
+
+GitHub Actions builds and tests each fixture image on native AMD64 and ARM64
+runners. On `main`, the workflows publish and verify multi-platform `latest`
+and `sha-<commit>` tags when both the `QUAY_USERNAME` and `QUAY_PASSWORD`
+repository secrets are set.
+
+- `quay.io/rhaf-ai/rhaf-portal-tests-fixture-quarkus-mcp-server`
+- `quay.io/rhaf-ai/rhaf-portal-tests-fixture-camel-jolokia`
+
+To publish from a fork, set the same secrets in the fork. The workflows use the
+`CONTAINER_REGISTRY` and `CONTAINER_GROUP` repository variables, which default
+to `quay.io` and the GitHub repository owner. For example, set
+`CONTAINER_GROUP` to `orpiske` to publish
+`quay.io/orpiske/rhaf-portal-tests-fixture-camel-jolokia` and the corresponding
+Quarkus image. To deploy a fork's Camel image, set the Helm `image` value to its
+full image name and tag.
 
 ## Code quality
 

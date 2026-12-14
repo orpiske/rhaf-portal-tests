@@ -34,7 +34,7 @@ process logs and fixture observations in `portal-tests/target/core-integration/`
 
 ## Controlled HTTP MCP fixture
 
-The [test MCP server](fixtures/test-mcp-server/README.md) provides typed tools,
+The [test MCP server](fixtures/fixture-quarkus-mcp-server/README.md) provides typed tools,
 synthetic state, optional authentication, catalog changes, fault controls, and
 request observations. Use its `/mcp` URL as a real HTTP target for gateway,
 operator, and client tests. Build and test it with the root `mvn verify` command.
@@ -43,7 +43,7 @@ lifecycle examples.
 
 ## Camel route with Jolokia and MCP
 
-The `camel-jolokia` fixture runs a Camel Main route that logs a greeting
+The `fixture-camel-jolokia` module runs a Camel Main route that logs a greeting
 on a timer. An embedded Jolokia servlet exposes the route MBeans at
 `http://localhost:8778/jolokia/`. The upstream Jolokia MCP JVM agent
 serves the same MBeans through MCP at `http://localhost:8779/mcp`.
@@ -54,7 +54,7 @@ serves the same MBeans through MCP at `http://localhost:8779/mcp`.
 | `greeting` | `GREETING` | `camel.greeting` | `Hello World` |
 | `timer.period` | `TIMER_PERIOD` | `camel.timerPeriod` | `2000` ms |
 
-To start the fixture directly, run these commands from `fixtures/camel-jolokia`
+To start the fixture directly, run these commands from `fixtures/fixture-camel-jolokia`
 with JDK 21 and Maven.
 
 ```sh
@@ -76,7 +76,7 @@ scripts/test-mcp.sh
 To run it in a container, build the image from the repository root.
 
 ```sh
-podman build -t localhost/camel-jolokia -f fixtures/camel-jolokia/Containerfile fixtures/camel-jolokia
+podman build -t localhost/camel-jolokia -f fixtures/fixture-camel-jolokia/Containerfile fixtures/fixture-camel-jolokia
 podman run --rm --name camel-jolokia -p 127.0.0.1:8778:8778 -p 127.0.0.1:8779:8779 \
   -e GREETING="Hello from Camel" -e TIMER_PERIOD=1000 localhost/camel-jolokia
 ```
@@ -85,8 +85,8 @@ Once the container logs the greeting, run the checks from the repository root
 in another terminal. They require Bash, curl, and jq.
 
 ```sh
-fixtures/camel-jolokia/scripts/test-jolokia.sh
-fixtures/camel-jolokia/scripts/test-mcp.sh
+fixtures/fixture-camel-jolokia/scripts/test-jolokia.sh
+fixtures/fixture-camel-jolokia/scripts/test-mcp.sh
 ```
 
 ### Build and deploy the image to Minikube or OpenShift
@@ -100,7 +100,7 @@ Start Minikube and enable its Ingress addon, then build, load, and deploy
 the image.
 
 ```sh
-make -C fixtures/camel-jolokia dev-minikube
+make -C fixtures/fixture-camel-jolokia dev-minikube
 ```
 
 Set `MINIKUBE_PROFILE` to use a different profile or `INGRESS_HOST` to set
@@ -113,7 +113,7 @@ Log in with `oc login` as a user with an access token and select a project
 where you can push images. Then build, push, and deploy the image.
 
 ```sh
-make -C fixtures/camel-jolokia dev-openshift-local
+make -C fixtures/fixture-camel-jolokia dev-openshift-local
 ```
 
 The script discovers the integrated registry's existing external host and
@@ -137,17 +137,17 @@ The management endpoint allows clients to inspect and change JVM state. If the
 certificate uses a private CA, set `CURL_CA_BUNDLE` to the CA certificate file.
 
 ```sh
-helm upgrade --install camel-jolokia fixtures/camel-jolokia/chart --wait \
+helm upgrade --install camel-jolokia fixtures/fixture-camel-jolokia/chart --wait \
   --set ingress.host=camel.example.test --set ingress.tlsSecretName=camel-tls
-fixtures/camel-jolokia/scripts/test-jolokia.sh https://camel.example.test/jolokia
-fixtures/camel-jolokia/scripts/test-mcp.sh https://camel.example.test/mcp
+fixtures/fixture-camel-jolokia/scripts/test-jolokia.sh https://camel.example.test/jolokia
+fixtures/fixture-camel-jolokia/scripts/test-mcp.sh https://camel.example.test/mcp
 ```
 
 For a cluster-only installation, disable the Ingress and forward both
 Service ports. Run the same checks with their default local URLs.
 
 ```sh
-helm upgrade --install camel-jolokia fixtures/camel-jolokia/chart --wait --set ingress.enabled=false
+helm upgrade --install camel-jolokia fixtures/fixture-camel-jolokia/chart --wait --set ingress.enabled=false
 kubectl port-forward svc/camel-jolokia 8778:8778 8779:8779
 ```
 

@@ -35,10 +35,10 @@ The bundled tests validate the scaffold and controlled HTTP MCP fixture. They
 do not qualify RHAF Portal behavior. To start the fixture from a worker command:
 
 ```sh
-java -jar /opt/rhaf-portal-tests/fixtures/test-mcp-server/target/quarkus-app/quarkus-run.jar
+java -jar /opt/rhaf-portal-tests/fixtures/fixture-quarkus-mcp-server/target/quarkus-app/quarkus-run.jar
 ```
 
-See the [fixture guide](../fixtures/test-mcp-server/README.md) for configuration,
+See the [fixture guide](../fixtures/fixture-quarkus-mcp-server/README.md) for configuration,
 authentication, state reset, and lifecycle ownership. Product tests and Saci
 plans can be added as RHAF Portal contracts become available.
 

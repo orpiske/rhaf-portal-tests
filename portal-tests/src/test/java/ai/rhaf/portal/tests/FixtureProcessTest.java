@@ -23,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(60)
 class FixtureProcessTest {
 
-    private static final Path SERVER_JAR = Path.of("../fixtures/test-mcp-server/target/quarkus-app/quarkus-run.jar")
+    private static final Path SERVER_JAR = Path.of(
+                    "../fixtures/fixture-quarkus-mcp-server/target/quarkus-app/quarkus-run.jar")
             .toAbsolutePath();
     private static final Path SERVER_LOG = Path.of("target/fixture-process.log").toAbsolutePath();
     private static Process server;

@@ -21,7 +21,7 @@ registration ownership on a dedicated OpenShift cluster.
   or the corresponding `bind` and `escalate` permissions.
 - Set `RHAF_OPERATOR_IMAGE`, `RHAF_CORE_IMAGE`, and `RHAF_FIXTURE_IMAGE` to
   pullable image references with SHA-256 digests. Use the
-  [controlled HTTP MCP fixture](../fixtures/test-mcp-server/README.md) with
+  [controlled HTTP MCP fixture](../fixtures/fixture-quarkus-mcp-server/README.md) with
   `curl` available in its container. Set `RHAF_STORAGE_CLASS` to the target
   storage class.
 - Use Saci's shared Bash session. For a manual run, source each block in

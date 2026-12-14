@@ -25,7 +25,8 @@ mvn spotless:check
 rhaf-portal-tests/
   pom.xml                 # Maven build, Java 21, quality configuration
   portal-tests/           # Portal JUnit and Core integration tests
-  fixtures/test-mcp-server/ # Controlled Quarkus HTTP MCP target and tests
+  fixtures/fixture-quarkus-mcp-server/ # Controlled Quarkus HTTP MCP target and tests
+  fixtures/fixture-camel-jolokia/      # Camel route with a Jolokia MCP agent
   spotbugs-exclude.xml    # SpotBugs exclusion filter
   plans/                  # End-to-end test plans written using Saci
   saci/                   # Saci worker image

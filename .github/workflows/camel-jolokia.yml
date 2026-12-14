@@ -3,13 +3,13 @@ name: Camel Jolokia fixture
 on:
   pull_request:
     paths:
-      - fixtures/camel-jolokia/**
+      - fixtures/fixture-camel-jolokia/**
       - .github/workflows/camel-jolokia.yml
       - build-manifests.sh
   push:
     branches: [main]
     paths:
-      - fixtures/camel-jolokia/**
+      - fixtures/fixture-camel-jolokia/**
       - .github/workflows/camel-jolokia.yml
       - build-manifests.sh
   workflow_dispatch:
@@ -38,12 +38,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the Helm chart
-        run: helm lint fixtures/camel-jolokia/chart
+        run: helm lint fixtures/fixture-camel-jolokia/chart
       - name: Build the fixture
-        working-directory: fixtures/camel-jolokia
+        working-directory: fixtures/fixture-camel-jolokia
         run: docker build -f Containerfile -t camel-jolokia:test .
       - name: Test the running route through MCP
-        working-directory: fixtures/camel-jolokia
+        working-directory: fixtures/fixture-camel-jolokia
         run: |
           docker run -d --name fixture --user 123456:0 \
             -p 127.0.0.1:8779:8779 \

@@ -37,7 +37,8 @@ final class CoreHarness implements AutoCloseable {
     private static final String MCP_VERSION = "2025-03-26";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(1);
-    private static final Path FIXTURE_JAR = Path.of("../fixtures/test-mcp-server/target/quarkus-app/quarkus-run.jar")
+    private static final Path FIXTURE_JAR = Path.of(
+                    "../fixtures/fixture-quarkus-mcp-server/target/quarkus-app/quarkus-run.jar")
             .toAbsolutePath();
     private static final ObjectMapper JSON = new ObjectMapper();
 

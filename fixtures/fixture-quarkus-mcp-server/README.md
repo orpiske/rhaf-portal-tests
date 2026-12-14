@@ -19,7 +19,7 @@ From the repository root, with Java 21 and Maven 3.9 or later:
 
 ```sh
 mvn verify
-java -jar fixtures/test-mcp-server/target/quarkus-app/quarkus-run.jar
+java -jar fixtures/fixture-quarkus-mcp-server/target/quarkus-app/quarkus-run.jar
 ```
 
 The default address is `http://127.0.0.1:8181`. Readiness is `GET /health`.
@@ -27,7 +27,7 @@ The Streamable HTTP MCP endpoint is `/mcp`. Configure the port and interface
 with `QUARKUS_HTTP_PORT` and `QUARKUS_HTTP_HOST`, or JVM properties:
 
 ```sh
-java -Dquarkus.http.port=8282 -jar fixtures/test-mcp-server/target/quarkus-app/quarkus-run.jar
+java -Dquarkus.http.port=8282 -jar fixtures/fixture-quarkus-mcp-server/target/quarkus-app/quarkus-run.jar
 ```
 
 Keep the complete `target/quarkus-app/` directory when you copy the fixture.
@@ -105,7 +105,7 @@ startup to require `Authorization: Bearer <token>` on `/mcp` and `/control`.
 
 ```sh
 export FIXTURE_AUTH_TOKEN=synthetic-test-token
-java -jar fixtures/test-mcp-server/target/quarkus-app/quarkus-run.jar
+java -jar fixtures/fixture-quarkus-mcp-server/target/quarkus-app/quarkus-run.jar
 ```
 
 For control requests, supply the same synthetic token:
@@ -141,8 +141,8 @@ Build the JAR first. From the repository root:
 
 ```sh
 mvn verify
-podman build -f fixtures/test-mcp-server/Containerfile \
-  -t localhost/rhaf-test-mcp-server:local fixtures/test-mcp-server
+podman build -f fixtures/fixture-quarkus-mcp-server/Containerfile \
+  -t localhost/rhaf-test-mcp-server:local fixtures/fixture-quarkus-mcp-server
 podman run --rm --name rhaf-test-mcp-server -p 127.0.0.1:8181:8181 \
   localhost/rhaf-test-mcp-server:local
 ```

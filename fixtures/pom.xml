@@ -12,7 +12,7 @@
     <packaging>pom</packaging>
     <name>RHAF Portal Test Fixtures</name>
     <modules>
-        <module>test-mcp-server</module>
-        <module>camel-jolokia</module>
+        <module>fixture-quarkus-mcp-server</module>
+        <module>fixture-camel-jolokia</module>
     </modules>
 </project>

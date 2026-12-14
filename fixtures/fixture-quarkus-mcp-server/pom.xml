@@ -9,7 +9,7 @@
         <version>1.0.0-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
-    <artifactId>test-mcp-server</artifactId>
+    <artifactId>fixture-quarkus-mcp-server</artifactId>
     <name>Controlled HTTP MCP Test Server</name>
     <properties>
         <quarkus.platform.version>3.40.1.2</quarkus.platform.version>

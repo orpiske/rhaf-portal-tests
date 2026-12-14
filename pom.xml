@@ -11,7 +11,7 @@
     <description>Tests for the RHAF Portal</description>
     <url>https://github.com/rhaf-ai/rhaf-portal-tests</url>
     <modules>
-        <module>fixtures/test-mcp-server</module>
+        <module>fixtures</module>
         <module>portal-tests</module>
     </modules>
     <licenses>

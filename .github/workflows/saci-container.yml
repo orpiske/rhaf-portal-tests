@@ -38,6 +38,7 @@ env:
 
 jobs:
   build:
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'rhaf-ai/rhaf-portal-tests' && 'publish' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +78,7 @@ jobs:
           docker push "$IMAGE:$IMAGE_TAG"
 
   create-manifests:
+    environment: publish
     if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest

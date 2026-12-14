@@ -159,7 +159,7 @@ full image name and tag.
 GitHub Actions builds and tests each fixture image on native AMD64 and ARM64
 runners. On `main`, the workflows publish and verify multi-platform `latest`
 and `sha-<commit>` tags when both the `QUAY_USERNAME` and `QUAY_PASSWORD`
-repository secrets are set.
+`publish` environment secrets are set.
 
 - `quay.io/rhaf-ai/rhaf-portal-tests-fixture-quarkus-mcp-server`
 - `quay.io/rhaf-ai/rhaf-portal-tests-fixture-camel-jolokia`
@@ -199,7 +199,7 @@ The Saci container workflow builds on native AMD64 and ARM64 runners. Pull
 requests build and smoke-test the worker. Main builds publish architecture
 images and combined `sha-<commit>` and `latest` manifests. Publishing uses the
 organization variables `CONTAINER_REGISTRY` and `CONTAINER_GROUP` and the
-repository secrets `QUAY_USERNAME` and `QUAY_PASSWORD`.
+`publish` environment secrets `QUAY_USERNAME` and `QUAY_PASSWORD`.
 
 See [Saci worker instructions](saci/README.md) for local builds and execution.
 Use the [operator lifecycle plan](plans/rhaf-operator-lifecycle.md) to check

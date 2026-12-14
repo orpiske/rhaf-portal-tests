@@ -33,6 +33,7 @@ env:
 
 jobs:
   build:
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'publish' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +85,7 @@ jobs:
           docker push "$tag"
 
   publish:
+    environment: publish
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

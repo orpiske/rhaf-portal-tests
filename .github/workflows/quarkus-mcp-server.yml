@@ -1,0 +1,105 @@
+name: Quarkus MCP server fixture
+
+on:
+  pull_request:
+    paths:
+      - fixtures/fixture-quarkus-mcp-server/**
+      - .github/workflows/quarkus-mcp-server.yml
+      - build-manifests.sh
+      - pom.xml
+      - fixtures/pom.xml
+      - .mvn/**
+  push:
+    branches: [main]
+    paths:
+      - fixtures/fixture-quarkus-mcp-server/**
+      - .github/workflows/quarkus-mcp-server.yml
+      - build-manifests.sh
+      - pom.xml
+      - fixtures/pom.xml
+      - .mvn/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quarkus-mcp-server-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CONTAINER_REGISTRY: ${{ vars.CONTAINER_REGISTRY || 'quay.io' }}
+  IMAGE: ${{ format('{0}/{1}/rhaf-portal-tests-fixture-quarkus-mcp-server', vars.CONTAINER_REGISTRY || 'quay.io', vars.CONTAINER_GROUP || github.repository_owner) }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+      - name: Build and test the fixture
+        run: mvn -B --no-transfer-progress -pl fixtures/fixture-quarkus-mcp-server -am -Dquarkus.http.test-port=0 verify
+      - name: Build the container
+        working-directory: fixtures/fixture-quarkus-mcp-server
+        run: docker build -f Containerfile -t quarkus-mcp-server:test .
+      - name: Check the running fixture
+        run: |
+          docker run -d --name fixture --user 123456:0 \
+            -p 127.0.0.1:8181:8181 quarkus-mcp-server:test
+          trap 'docker logs fixture; docker rm -f fixture' EXIT
+          timeout 90 bash -c '
+            until curl --fail --silent --max-time 2 http://127.0.0.1:8181/health; do
+              sleep 1
+            done'
+      - name: Log in to container registry
+        id: registry-login
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.QUAY_USERNAME != '' && env.QUAY_PASSWORD != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+        with:
+          registry: ${{ env.CONTAINER_REGISTRY }}
+          username: ${{ env.QUAY_USERNAME }}
+          password: ${{ env.QUAY_PASSWORD }}
+      - name: Push the tested image
+        if: steps.registry-login.outcome == 'success'
+        run: |
+          tag="$IMAGE:sha-${{ github.sha }}-${{ matrix.arch }}"
+          docker tag quarkus-mcp-server:test "$tag"
+          docker push "$tag"
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to container registry
+        id: registry-login
+        if: env.QUAY_USERNAME != '' && env.QUAY_PASSWORD != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+        with:
+          registry: ${{ env.CONTAINER_REGISTRY }}
+          username: ${{ env.QUAY_USERNAME }}
+          password: ${{ env.QUAY_PASSWORD }}
+      - name: Publish latest and commit tags
+        if: steps.registry-login.outcome == 'success'
+        run: bash build-manifests.sh "$IMAGE" "sha-${{ github.sha }}"

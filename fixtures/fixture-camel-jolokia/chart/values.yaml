@@ -1,4 +1,4 @@
-image: quay.io/rhaf-ai/camel-jolokia:latest
+image: quay.io/rhaf-ai/rhaf-portal-tests-fixture-camel-jolokia:latest
 imagePullPolicy: Always
 
 camel:

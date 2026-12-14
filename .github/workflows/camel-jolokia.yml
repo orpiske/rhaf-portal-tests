@@ -22,11 +22,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: quay.io/${{ vars.CONTAINER_GROUP }}/camel-jolokia
+  CONTAINER_REGISTRY: ${{ vars.CONTAINER_REGISTRY || 'quay.io' }}
+  IMAGE: ${{ format('{0}/{1}/rhaf-portal-tests-fixture-camel-jolokia', vars.CONTAINER_REGISTRY || 'quay.io', vars.CONTAINER_GROUP || github.repository_owner) }}
 
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -58,15 +60,19 @@ jobs:
           # The Jolokia MCP JVM agent intentionally serves only MCP.
           # scripts/test-jolokia.sh | grep -F 'context=SmokeCamel,'
           scripts/test-mcp.sh | grep -F 'context=SmokeCamel,'
-      - name: Log in to Quay
-        if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
+      - name: Log in to container registry
+        id: registry-login
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.QUAY_USERNAME != '' && env.QUAY_PASSWORD != ''
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
         with:
-          registry: quay.io
-          username: ${{ secrets.QUAY_USERNAME }}
-          password: ${{ secrets.QUAY_PASSWORD }}
+          registry: ${{ env.CONTAINER_REGISTRY }}
+          username: ${{ env.QUAY_USERNAME }}
+          password: ${{ env.QUAY_PASSWORD }}
       - name: Push the tested image
-        if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
+        if: steps.registry-login.outcome == 'success'
         run: |
           tag="$IMAGE:sha-${{ github.sha }}-${{ matrix.arch }}"
           docker tag camel-jolokia:test "$tag"
@@ -74,14 +80,21 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && github.repository == 'rhaf-ai/rhaf-portal-tests' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - name: Log in to container registry
+        id: registry-login
+        if: env.QUAY_USERNAME != '' && env.QUAY_PASSWORD != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
         with:
-          registry: quay.io
-          username: ${{ secrets.QUAY_USERNAME }}
-          password: ${{ secrets.QUAY_PASSWORD }}
+          registry: ${{ env.CONTAINER_REGISTRY }}
+          username: ${{ env.QUAY_USERNAME }}
+          password: ${{ env.QUAY_PASSWORD }}
       - name: Publish latest and commit tags
+        if: steps.registry-login.outcome == 'success'
         run: bash build-manifests.sh "$IMAGE" "sha-${{ github.sha }}"

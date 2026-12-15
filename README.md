@@ -180,6 +180,56 @@ to `quay.io` and the GitHub repository owner. For example, set
 Quarkus image. To deploy a fork's Camel image, set the Helm `image` value to its
 full image name and tag.
 
+## Try the Camel Jolokia fixture with Portal
+
+Start Portal Core on port 8080. Have the Wanaku CLI available on your PATH.
+Run the Portal CLI commands from the operator checkout, where the CLI is
+available at `./build/rhaf-portal-cli`. Portal Core must be able to reach the
+fixture at `localhost:8779`.
+
+1. Start the fixture in a terminal and leave it running.
+
+   ```sh
+   podman run --rm --name fixture-camel-jolokia -p 127.0.0.1:8779:8779 \
+     quay.io/rhaf-ai/rhaf-portal-tests-fixture-camel-jolokia:latest
+   ```
+
+2. In another terminal, register the fixture's MCP endpoint with Portal Core.
+
+   ```sh
+   ./build/rhaf-portal-cli create camel-jolokia --core-url http://localhost:8080 \
+     --address http://localhost:8779/mcp --namespace-base jolokia
+   ```
+
+3. Check that the registration state is `active`.
+
+   ```sh
+   ./build/rhaf-portal-cli get camel-jolokia --core-url http://127.0.0.1:8080
+   ```
+
+   ```text
+   Name: "camel-jolokia"
+   State: active
+   Address: "http://localhost:8779/mcp"
+   Namespace base: "jolokia"
+   ```
+
+4. Use the Wanaku CLI to list the registered tools.
+
+   ```sh
+   wanaku tools list --no-auth --host http://localhost:8080
+   ```
+
+   Look for these tools in the `jolokia-all` namespace. Their type is
+   `mcp-forward`, and their URI is `http://localhost:8779/mcp`.
+
+   - `listMBeans`
+   - `listMBeanAttributes`
+   - `readMBeanAttribute`
+   - `writeMBeanAttribute`
+   - `listMBeanOperations`
+   - `executeMBeanOperation`
+
 ## Code quality
 
 The build uses Spotless with Palantir Java Format, forbids wildcard imports, and

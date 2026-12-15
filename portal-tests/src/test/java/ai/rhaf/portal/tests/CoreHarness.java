@@ -97,6 +97,53 @@ final class CoreHarness implements AutoCloseable {
         return base;
     }
 
+    URI startJolokiaFixture() throws IOException, InterruptedException {
+        Path target = Path.of("../fixtures/fixture-camel-jolokia/target").toAbsolutePath();
+        Path jar = target.resolve("camel-jolokia.jar");
+        Path agent = target.resolve("agents/jolokia-mcp-agent-jvm.jar");
+        if (!Files.isRegularFile(jar) || !Files.isRegularFile(agent)) {
+            throw new IOException("Build the Camel Jolokia fixture from the reactor root: " + target);
+        }
+        int port;
+        int healthPort;
+        try (ServerSocket mcpSocket = reservePort();
+                ServerSocket healthSocket = reservePort()) {
+            port = mcpSocket.getLocalPort();
+            healthPort = healthSocket.getLocalPort();
+        }
+        URI endpoint = localUri(port, "/mcp");
+        ProcessBuilder command = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                "-Djava.util.logging.manager=org.jboss.logmanager.LogManager",
+                "-Dquarkus.http.host=" + LOOPBACK,
+                "-Dquarkus.http.port=" + port,
+                "-Dquarkus.log.file.enable=false",
+                "-Dcamel.management.host=" + LOOPBACK,
+                "-Dcamel.management.port=" + healthPort,
+                "-javaagent:" + agent,
+                "-cp",
+                jar + java.io.File.pathSeparator + target.resolve("lib/*"),
+                "ai.rhaf.portal.fixtures.jolokia.FixtureMain");
+        RunningProcess fixture = launch(command, "fixture-" + (fixtures.size() + 1) + ".log", true);
+        fixtures.add(fixture);
+        waitForReadiness(fixture, localUri(healthPort, "/observe/health"));
+        HttpRequest probe = HttpRequest.newBuilder(endpoint)
+                .timeout(PROBE_TIMEOUT)
+                .header("Accept", "application/json, text/event-stream")
+                .header("Content-Type", "application/json")
+                .POST(
+                        HttpRequest.BodyPublishers.ofString(
+                                """
+                        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                          "protocolVersion":"2025-03-26","capabilities":{},
+                          "clientInfo":{"name":"rhaf-portal-tests","version":"1.0"}}}
+                        """))
+                .build();
+        waitForReadiness(fixture, probe);
+        return endpoint;
+    }
+
     void startCore() throws IOException, InterruptedException {
         startCore(Map.of());
     }
@@ -305,7 +352,11 @@ final class CoreHarness implements AutoCloseable {
     }
 
     private void waitForReadiness(RunningProcess child, URI uri) throws IOException, InterruptedException {
-        HttpRequest probe = HttpRequest.newBuilder(uri).timeout(PROBE_TIMEOUT).build();
+        waitForReadiness(
+                child, HttpRequest.newBuilder(uri).timeout(PROBE_TIMEOUT).build());
+    }
+
+    private void waitForReadiness(RunningProcess child, HttpRequest probe) throws IOException, InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
         IOException lastFailure = null;
         while (child.process.isAlive() && System.nanoTime() < deadline) {
@@ -319,7 +370,7 @@ final class CoreHarness implements AutoCloseable {
             }
             Thread.sleep(100);
         }
-        throw new IOException("Process did not become ready at " + uri + ". See " + child.log, lastFailure);
+        throw new IOException("Process did not become ready at " + probe.uri() + ". See " + child.log, lastFailure);
     }
 
     private static ServerSocket reservePort() throws IOException {

@@ -32,6 +32,8 @@ mvn verify -Pcore-integration \
 
 Run the profile on Linux with a C compiler available as `cc`. The deletion
 test compiles a shared library to inject a registry write failure into Core.
+Use a Core build that includes the progressive namespace support from
+[Core PR #119](https://github.com/rhaf-ai/rhaf-portal-core/pull/119).
 The profile requires a dynamically linked Core executable and its matching OpenAPI
 document. Maven generates and compiles a Java client
 from that document. The integration tests compare the document with the schema
